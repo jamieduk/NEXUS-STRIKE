@@ -1,0 +1,42 @@
+nexus Strike Python By J~Net 2026
+ 
+
+https://github.com/jamieduk/NEXUS-STRIKE
+
+
+
+./setup.sh
+
+
+
+./start.sh
+
+
+
+
+Added a full character skin & mod system:
+- Skins load from ./skins/<Name>/skin.json (optional icon.png) and from drop-in mod packs in ./mods/<Mod>/skins/<Name>/. Missing or broken skins safely fall back to the original built-in striker look.
+- Settings → Character: browse discovered skins with preview cards, icons, descriptions, palettes and animations; select Your Character and press Refresh Skins. Selection is saved and used in local, split-screen and online matches; bots automatically wear skins matching their names, and online players see your skin if they have the same skin name installed.
+- Example characters: Striker, Ghost, Vex, Nova, Rook, plus Ember in mods/example_ember_pack. 
+- Modding guide: see MODDING.md (schema, @team colour tokens, animations, icons, mod-pack layout, troubleshooting), with quick guides in skins/README.md and mods/README.md. A helper tool tools/generate_skin_icons.py renders preview icons.
+Verified: 28 tests pass, all screens/smoke checks pass, unknown-skin fallback renders cleanly, and online character names sync correctly. Backup/ untouched.
+
+
+Updated the game without touching Backup/:
+- Console: hidden by default; the console key now toggles it open/closed and remains rebindable in Settings → Controls.
+- AI Speed: added a slider in Settings → Gameplay (default 65%) scaling bot reaction time, turn speed and fire rate; changes persist across launches and apply immediately to local matches.
+- Modes: renamed the FFA mode to Free for All, added Deathmatch as a proper team deathmatch mode, alongside Juggernaut, Capture the Flag, Domination and Onslaught.
+- Auto-balance & sides: Blue vs Red modes auto-balance players and bots every 10 seconds by default (toggle and time slider in Settings → Gameplay). Switch sides with M / L3, the pause menu, or console switch; works locally and online.
+All 25 tests pass and all UI screens/headless smoke checks succeed.
+
+
+Added a new free-for-all mode: Juggernaut. One striker becomes a golden, super-powered Juggernaut (+80% health, +25% damage); killing them awards 3 points and passes the crown, while Juggernaut kills award 2 points. First to the points target wins.
+It’s integrated into mode selection, AI objectives, HUD/minimap/banners, victory screens, online hosting, snapshots and tests. All 19 tests pass.
+
+
+Built NEXUS STRIKE in the project folder — run ./run.sh (add --windowed for windowed mode) or see README.md for controls, online play, dedicated server and tuning.
+Includes 4 arenas, Deathmatch/CTF/Domination/Onslaught, timed/untimed, 4 AI difficulties, local split-screen, online hosting/joining via QR/link/PIN/LAN discovery, text + push-to-talk voice chat, remappable keyboard/mouse/controller bindings, command console ( ` ), CC0-generated SFX/music, and graphics auto-tune with full manual settings (especially tuned for Raspberry Pi 5 V3D at ~60 FPS).
+Verified on this Pi 5: 17 unit tests pass, all UI screens/gameplay render headlessly, online host/join/chat/voice relay and LAN PIN discovery tested. Note: fullscreen/VSync changes apply on next launch.
+
+
+
