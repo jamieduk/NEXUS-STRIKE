@@ -1,0 +1,7 @@
+moderngl>=5.10
+pygame>=2.5
+numpy>=1.26
+qrcode>=7.4
+pillow>=10
+websockets>=13
+sounddevice>=0.4.6

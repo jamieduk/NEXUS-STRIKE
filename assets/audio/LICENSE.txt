@@ -1,0 +1,4 @@
+All audio files in this directory were procedurally synthesized for NEXUS STRIKE
+by tools/generate_audio.py and are released into the public domain under CC0 1.0.
+You may use, copy, modify and distribute them without restriction.
+https://creativecommons.org/publicdomain/zero/1.0/
