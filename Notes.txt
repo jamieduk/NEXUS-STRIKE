@@ -12,6 +12,14 @@ https://github.com/jamieduk/NEXUS-STRIKE
 ./start.sh
 
 
+- Settings → Online tab: network protocol (Auto dual-stack / IPv4 / IPv6), detected IPv6 address selector, host TCP port (default 8765), and public domain field.
+- Host/Join/Console/Invite now support IPv6 literals ([2001:db8::1]:8765), domains, and display the port clearly.
+- server.py now binds IPv6 dual-stack automatically with IPv4 fallback and supports --listen-family auto|ipv4|ipv6.
+- Updated main.py to reference ./start.sh instead of ./run.sh.
+- Full Cloudflare/domain/IPv6/port instructions added to README.md under Online play → IPv6, ports and Cloudflare DNS routing.
+Quick Cloudflare steps: point a DNS-only (grey cloud) A/AAAA record at your public IPv4/IPv6, forward/allow TCP 8765, set Public Domain to your hostname in Settings → Online, then Host Game. Keep the orange Cloudflare proxy off because the game uses plain WebSocket TCP.
+Verified: 33 tests pass, Domination HUD smoke test and settings/host-setup screenshots render cleanly; Backup/ untouched.
+
 
 
 Added a full character skin & mod system:

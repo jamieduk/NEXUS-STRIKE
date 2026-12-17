@@ -129,8 +129,7 @@ def _draw_player_hud(surf, app, ui, p, rect, split, idx):
         if mode == "domination":
             px = cx - int(len(session.points) * 44 * s) // 2
             for pt in session.points:
-                col = TEAM_UI.get(pt.owner, (0.62, 0.68, 0.78))
-                col = (int(col[0] * 255), int(col[1] * 255), int(col[2] * 255)) if pt.owner >= 0 else COL["muted"]
+                col = TEAM_UI.get(pt.owner, (142, 162, 192)) if pt.owner >= 0 else COL["muted"]
                 box = pygame.Rect(px, chip_y, int(38 * s), int(30 * s))
                 pygame.draw.rect(surf, _rgba((8, 14, 26), 210), box, border_radius=6)
                 pygame.draw.rect(surf, _rgba(col, 220), box, width=2, border_radius=6)

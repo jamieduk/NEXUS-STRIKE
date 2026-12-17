@@ -261,6 +261,9 @@ DEFAULT_SETTINGS = {
     "max_players": 8,
     # Online
     "public_host": "",
+    "online_host_port": 8765,
+    "online_family": "auto",
+    "online_ipv6": "auto",
     "voice_enabled": True,
 }
 
@@ -375,6 +378,23 @@ def sanitise_settings(data: dict) -> dict:
     if not isinstance(data.get("public_host"), str):
         data["public_host"] = ""
     data["public_host"] = data["public_host"].strip()[:80]
+    try:
+        data["online_host_port"] = max(1, min(65535, int(data.get("online_host_port", 8765))))
+    except (TypeError, ValueError):
+        data["online_host_port"] = 8765
+    if data.get("online_family") not in ("auto", "ipv4", "ipv6"):
+        data["online_family"] = "auto"
+    if not isinstance(data.get("online_ipv6"), str):
+        data["online_ipv6"] = "auto"
+    data["online_ipv6"] = data["online_ipv6"].strip()[:64] or "auto"
+    if data["online_ipv6"].lower() not in ("auto", "off"):
+        import ipaddress
+        try:
+            data["online_ipv6"] = str(ipaddress.IPv6Address(data["online_ipv6"].strip("[]")))
+        except ValueError:
+            data["online_ipv6"] = "auto"
+    else:
+        data["online_ipv6"] = data["online_ipv6"].lower()
     for key in ("fxaa", "vsync", "fullscreen", "show_fps", "invert_y", "timed", "voice_enabled", "auto_balance"):
         data[key] = bool(data.get(key, DEFAULT_SETTINGS[key]))
     if data.get("local_players") == 2:

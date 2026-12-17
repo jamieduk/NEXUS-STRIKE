@@ -43,14 +43,14 @@ Requirements: Python 3.10+, a working OpenGL 3.1+ driver (Mesa V3D on Raspberry 
 - **Four AI difficulty levels** – Easy, Normal, Hard, Insane – plus an **AI Speed** slider (default 65%) that scales bot reaction time, turn speed and fire rate so you have time to react.
 - **Single-player, local split-screen co-op/rivals, and online multiplayer**
   - Local 2-player split-screen: Player 1 uses keyboard + mouse, Player 2 uses a controller. In team modes local players start as allies; in Free for All/Juggernaut they are rivals.
-  - Online: host or join games with bots filling out the teams; auto-balance and side switching work online too.
+  - Online: host or join games with bots filling out the teams; auto-balance and side switching work online too. Hosts can use IPv4, IPv6 (dual-stack automatically when available), or a public domain name, on a fixed configurable TCP port (default **8765**). Join accepts domains, IPv4, bare IPv6 or `[IPv6]:port` as well as invite links/QR/PIN discovery.
 - **Invites** – QR code, shareable invite link/code (`nexus-strike://join/NX1...`), host:port + 6-character PIN, or PIN-only LAN discovery (UDP broadcast on port 37020).
 - **Text chat and voice chat** – lobby chat, in-game chat, and voice chat (open in lobby when enabled, push-to-talk in game). Text chat is always available; voice is mixed through `sounddevice`/PortAudio and fails gracefully if no audio device is present.
 - **In-game command console** – hidden by default; press `` ` `` to toggle it open/closed, or rebind the console key in **Settings → Controls**. Quick commands include `connect 192.168.1.20:8765 TEST12`, `join <invite-link-or-code>`, `host`, `start`, `switch`, `chat <message>`, etc.
 - **Input** – keyboard and mouse (WASD **and** arrow keys by default), Xbox / PlayStation / generic controllers (SDL gamepad mapping), and full key/mouse/controller-button remapping in **Settings → Controls**.
 - **Detailed graphics with tuning** – procedural sky with sun and optional clouds/stars, dynamic sun/ambient lighting, procedural floor grid, instanced cube world/characters, emissive trims/pickups/flags/zones, additive particle effects, tracers, first-person viewmodel with bob/recoil/reload, FBO rendering with optional FXAA, split-screen viewports, minimap, killfeed, scoreboard, banners and damage feedback.
 - **Automatic graphics tuning** – detects the GPU/CPU/RAM and chooses a preset (Raspberry Pi 5 / Broadcom V3D → Medium; dedicated GPU → Ultra; software renderer → Low). Can be re-run or overridden in **Settings → Graphics**, where every quality value can also be adjusted manually.
-- **Settings** – Graphics (preset, auto-tune, render scale, FXAA, particles, sky detail, view distance, vsync, FPS limit, fullscreen, FPS counter, FOV, mouse/controller sensitivity), Audio (master/SFX/music/voice volumes, voice toggle), Controls (remapping + reset), Gameplay (defaults, AI Speed slider, Auto Balance toggle, Auto Balance Time slider, CTF Flags to Capture, invert Y, bots, local players, reset all), Character (discovered skin cards, previews, palette, refresh, instructions). All settings are saved automatically and restored on the next launch.
+- **Settings** – Graphics (preset, auto-tune, render scale, FXAA, particles, sky detail, view distance, vsync, FPS limit, fullscreen, FPS counter, FOV, mouse/controller sensitivity), Audio (master/SFX/music/voice volumes, voice toggle), Controls (remapping + reset), Gameplay (defaults, AI Speed slider, Auto Balance toggle, Auto Balance Time slider, CTF Flags to Capture, invert Y, bots, local players, reset all), Character (discovered skin cards, previews, palette, refresh, instructions), Online (IPv4/IPv6 protocol, IPv6 address selector, host TCP port, public domain). All settings are saved automatically and restored on the next launch.
 - **Character skins & drop-in mods** – characters load from `./skins/<Name>/skin.json` and from mod packs in `./mods/<Mod>/skins/<Name>/`. Pick your character in **Settings → Character**; it is used in local, split-screen and online matches. Bots automatically wear skins matching their names, online players exchange their chosen character names, and a missing or broken skin safely falls back to the built-in striker so nothing breaks. Example skins included: **Striker**, **Ghost**, **Vex**, **Nova**, **Rook** and the mod-pack character **Ember**. Full guide with JSON schema, colour tokens, animations, icons and mod-pack layout: [`MODDING.md`](MODDING.md).
 - **CC0 audio** – all sound effects and both music loops are procedurally synthesized by `tools/generate_audio.py`; no external samples are used.
 
@@ -95,22 +95,26 @@ mods/
 
 ### Host from the game
 
-1. **Multiplayer → Host Game**.
-2. Choose mode, arena, difficulty, timed/untimed, bots, max online players, and optionally a public host/domain for internet invites. Press **Host Game**.
-3. The lobby appears with a **QR code**, **invite link**, **PIN**, host/port and game ID. Friends can:
+1. **Settings → Online** to configure hosting (saved automatically):
+   - **Network Protocol** – **Auto (dual-stack)** binds IPv6 `::` and also accepts IPv4 when the OS supports dual-stack, falling back to IPv4 only if IPv6 is unavailable. **IPv4 only** / **IPv6 only** force one family.
+   - **Advertise IPv6 Address** – **Auto (detected)** picks a usable global/ULA IPv6 address if one exists; you can cycle to a specific detected address, or select **Off (IPv4 / domain)**. Detected addresses are listed right on the screen.
+   - **Host Port (TCP)** – default **8765**. This is the port the server listens on and that joins/invites use. You can also edit it directly on the Host Game Setup screen.
+   - **Public Domain / Host (optional)** – e.g. `play.example.com`; when set it overrides the advertised IP in invites and the lobby. Leave blank to advertise the selected IPv6 address, or your LAN IPv4 if no IPv6 is available.
+2. **Multiplayer → Host Game**, or use Host Game Setup directly. Choose mode, arena, difficulty, timed/untimed, bots, max online players, optional public domain and host port, then press **Host Game**.
+3. The lobby appears with a **QR code**, **invite link**, **PIN**, advertised host/port (IPv6 is shown in `[brackets]`) and game ID. Friends can:
    - scan the QR / paste the invite link or code on the Join screen,
-   - enter host + port + PIN, or
-   - on the same LAN, enter only the PIN (UDP LAN discovery finds the host automatically).
+   - enter host/domain/IPv4/IPv6 + port + PIN, or
+   - on the same LAN, enter only the PIN (UDP broadcast discovery on port 37020 finds the host automatically).
 4. Chat in the lobby (and voice if enabled), then the host presses **Start Match**.
 
-The host game flow launches `server.py` as a local subprocess automatically and shuts it down when you leave.
+The host game flow launches `server.py` as a local subprocess automatically and shuts it down when you leave. The host client connects to it over loopback (`127.0.0.1` or `::1`).
 
 ### Join a game
 
 **Multiplayer → Join Game** accepts:
 
 - an invite link/code (`nexus-strike://join/NX1...` or just `NX1...`),
-- host/IP/domain + port + PIN,
+- host/domain/IPv4/bare IPv6, or `[IPv6]:port` / `host:port` in the Host field, plus the port and PIN,
 - or just a PIN for a game on your local network.
 
 Or use the console from anywhere (press `` ` ``):
@@ -119,6 +123,8 @@ Or use the console from anywhere (press `` ` ``):
 join nexus-strike://join/NX1...
 connect 192.168.1.20:8765 TEST12
 connect mygame.example.com:8765 TEST12
+connect [2001:db8::1234]:8765 TEST12
+connect 2001:db8::1234 TEST12
 ```
 
 You can also launch directly from the terminal:
@@ -129,23 +135,43 @@ You can also launch directly from the terminal:
 
 ### Dedicated server
 
-`server.py` can be run standalone (for a always-on server or port-forwarded host):
+`server.py` can be run standalone (for an always-on server or internet-facing host):
 
 ```bash
-.venv/bin/python server.py --port 8765 --mode ctf --level orbital \
+.venv/bin/python server.py --port 8765 --listen-family auto --mode ctf --level orbital \
   --difficulty normal --bots 7 --max-players 8 --timed --duration 5 \
-  --pin ABCD12 --public-host mygame.example.com
+  --pin ABCD12 --public-host play.example.com
 ```
 
-Useful flags: `--no-timed`, `--duration N`, `--ctf-target N` (flag captures needed in CTF, default 3), `--public-host DOMAIN`, `--advertise-port PORT`, `--no-discovery`, `--label "Name"`, `--idle-exit SECONDS`, `--ai-speed 0.65`, `--auto-balance-time 10`, `--no-auto-balance`. Server modes include `deathmatch` (Free for All), `team_deathmatch` (Deathmatch), `juggernaut`, `ctf`, `domination`, `onslaught`.
-The server prints an invite summary and a `SERVER_READY {...}` JSON line. Players on the LAN can still join by PIN via UDP discovery; internet players need the host port forwarded and should be given the invite link (with `--public-host` set) or your public IP/domain + port + PIN.
+Useful flags: `--listen-family auto|ipv4|ipv6` (default `auto`; `auto` tries IPv6 dual-stack `::` then falls back to `0.0.0.0`), `--host ADDR` (explicit bind address, overrides family), `--port PORT` (default 8765), `--no-timed`, `--duration N`, `--ctf-target N` (flag captures needed in CTF, default 3), `--public-host DOMAIN|IP` (advertised in invites), `--advertise-port PORT`, `--no-discovery`, `--label "Name"`, `--idle-exit SECONDS`, `--ai-speed 0.65`, `--auto-balance-time 10`, `--no-auto-balance`. Server modes include `deathmatch` (Free for All), `team_deathmatch` (Deathmatch), `juggernaut`, `ctf`, `domination`, `onslaught`.
+The server prints an invite summary and a `SERVER_READY {...}` JSON line. Players on the LAN can still join by PIN via UDP discovery; internet players should be given the invite link (with `--public-host` set) or your public IP/domain + port + PIN.
+
+### IPv6, ports and Cloudflare DNS routing
+
+**What port to use:** TCP **8765** by default for the game/WebSocket server (change it in **Settings → Online → Host Port** or Host Game Setup; both host and join must use the same TCP port). UDP **37020** is only for LAN PIN discovery — you do **not** need to forward it for internet play. If you host with an IPv6 address, share the address in brackets: `[2001:db8::1234]:8765`.
+
+**Quick IPv6 LAN/internet check:** the Online settings screen shows all detected non-loopback, non-link-local IPv6 addresses and the exact invite address/port that will be advertised. Pick **Auto (dual-stack)** for local LAN plus IPv6 clients; pick **IPv6 only** to force IPv6; or **Auto** / a specific IPv6 in **Advertise IPv6 Address**. Make sure each player has IPv6 connectivity (test e.g. `curl -6 -I https://cloudflare.com`) and that the host firewall allows inbound TCP 8765 on IPv6. IPv6 has no NAT: allow the port in the router/host firewall instead of port-forwarding, and use a globally routable address (not `fe80::` link-local, which the game filters out).
+
+**Using a domain name with Cloudflare (recommended DNS-only setup):**
+
+1. Find the host's public IPv4 (from your router/ISP) and/or a global IPv6 address (shown in the Online settings list; e.g. begins `2...`). If the host only has a private IPv4 such as `192.168.x.x` or CGNAT `100.64.x.x`, ask your ISP for a public IP or use a VPN mesh (Tailscale) instead.
+2. In the **Cloudflare dashboard → your domain → DNS → Records**, add:
+   - an **A** record: name `play` (giving `play.example.com`), IPv4 content = your public IPv4, **Proxy status = DNS only (grey cloud)**; and/or
+   - an **AAAA** record: name `play`, IPv6 content = your global IPv6, **Proxy status = DNS only (grey cloud)**.
+3. **Keep the Cloudflare proxy OFF (grey cloud)** for the game hostname. The game speaks plain WebSocket over TCP on port 8765, not HTTP(S) through Cloudflare's edge; the orange-cloud HTTP proxy only handles supported web ports/protocols and would break the connection. DNS-only records simply point the hostname at your IP while Cloudflare still manages DNS.
+4. Router/firewall:
+   - **IPv4:** create a TCP port-forward from external `8765` to the host's LAN IPv4 address on TCP `8765` (give the host a DHCP reservation so the LAN IP does not change).
+   - **IPv6:** allow inbound TCP `8765` to the host's IPv6 address in the router firewall (and in the host OS firewall if enabled). Do not use NAT port-forwarding for IPv6.
+5. In the game: **Settings → Online**, set **Host Port = 8765**, choose **Auto (dual-stack)** (or **IPv6 only**), set **Public Domain / Host = `play.example.com`**, then **Host Game** (or start `server.py --port 8765 --public-host play.example.com`). The lobby/QR/invite link will now advertise `play.example.com:8765`.
+6. Test from outside your LAN (e.g. a phone on mobile data): **Join Game** with Host `play.example.com`, Port `8765`, and the lobby PIN. You can also check reachability from a terminal with `nc -vz play.example.com 8765` (or `nc -6 -vz play.example.com 8765` for IPv6).
+7. Troubleshooting: if DNS resolves but the connection times out, check the router firewall/forward, host firewall, that the game server is still running, and whether your ISP uses CGNAT (no inbound IPv4) or blocks inbound IPv6. For IPv6, confirm the AAAA record matches the current global address (prefixes can change; use a stable address or DDNS). `dig +short A play.example.com` / `dig +short AAAA play.example.com` should show your IP(s).
 
 ### Notes on networking
 
 - Transport is WebSocket (`websockets`) with JSON snapshots at 20 Hz; the server is authoritative (movement, weapons, objectives, bots).
 - Voice frames are PCM 16 kHz mono blocks (40 ms) relayed by the server to other players.
-- Internet play requires inbound access to the host port (port forwarding / VPN such as Tailscale). LAN play works without any router configuration.
-- Chat/voice are not encrypted; use them on trusted networks. Voice chat is optional and can be toggled off.
+- Internet play requires inbound TCP access to the host port (IPv4 port forwarding / IPv6 firewall allow / VPN such as Tailscale). LAN play works without router configuration.
+- The connection is plain `ws://` (no TLS); chat/voice are not encrypted. Use on trusted networks or a VPN/private route; voice chat is optional and can be toggled off.
 
 ## Graphics tuning & Raspberry Pi 5
 

@@ -17,6 +17,7 @@ import argparse
 import json
 import math
 import signal
+import socket
 import sys
 import threading
 import time
@@ -28,8 +29,8 @@ if str(ROOT) not in sys.path:
 
 from nexus.config import DIFFICULTIES, LEVEL_IDS, MODE_IDS, PVP_TEAM_MODES, score_target  # noqa: E402
 from nexus.entities import PlayerInput  # noqa: E402
-from nexus.netcode import (DEFAULT_PORT, DiscoveryResponder, get_lan_ip, make_game_id,
-                           make_pin)  # noqa: E402
+from nexus.netcode import (DEFAULT_PORT, DiscoveryResponder, clean_host, format_hostport,
+                           get_ipv6_addresses, get_lan_ip, make_game_id, make_pin)  # noqa: E402
 from nexus.session import GameSession  # noqa: E402
 from nexus.world import World  # noqa: E402
 
@@ -43,7 +44,10 @@ def _clean_text(text, max_len=200, fallback=""):
 
 def parse_args(argv=None):
     p = argparse.ArgumentParser(description="Nexus Strike multiplayer server")
-    p.add_argument("--host", default="0.0.0.0")
+    p.add_argument("--host", default=None,
+                   help="explicit bind address (overrides --listen-family)")
+    p.add_argument("--listen-family", choices=("auto", "ipv4", "ipv6"), default="auto",
+                   help="auto = dual-stack IPv6 (::) with IPv4 fallback")
     p.add_argument("--port", type=int, default=DEFAULT_PORT)
     p.add_argument("--mode", default="deathmatch", choices=MODE_IDS)
     p.add_argument("--level", default="neon", choices=LEVEL_IDS)
@@ -100,7 +104,14 @@ class GameServer:
         self.host_pid = None
         self.port = int(args.port)
         self.advertise_port = int(args.advertise_port) if args.advertise_port else self.port
-        self.advertise_host = _clean_text(args.public_host, 80) or get_lan_ip()
+        self.listen_family = str(getattr(args, "listen_family", "auto") or "auto")
+        self.bind_host = args.host
+        self.lan_host = get_lan_ip()
+        if self.listen_family == "ipv6" and not args.host:
+            v6 = get_ipv6_addresses()
+            if v6:
+                self.lan_host = v6[0]
+        self.advertise_host = clean_host(_clean_text(args.public_host, 80))[:80] or self.lan_host
         self._stop = threading.Event()
         self._ws_server = None
         self._loop_thread = None
@@ -114,11 +125,33 @@ class GameServer:
     # ------------------------------------------------------------- lifecycle
     def start(self):
         from websockets.sync.server import serve
-        self._ws_server = serve(
-            self._handle_connection, self.args.host, self.port,
-            ping_interval=None, ping_timeout=None, max_size=2 * 1024 * 1024,
-            compression=None, open_timeout=8, close_timeout=2,
-        )
+        if self.args.host:
+            candidates = [self.args.host]
+        elif self.listen_family == "ipv4":
+            candidates = ["0.0.0.0"]
+        elif self.listen_family == "ipv6":
+            candidates = ["::"]
+        else:
+            candidates = ["::", "0.0.0.0"]
+        last_exc = None
+        for host in candidates:
+            try:
+                extra = {}
+                if ":" in host:
+                    extra["family"] = socket.AF_INET6
+                    extra["dualstack_ipv6"] = (self.listen_family == "auto")
+                self._ws_server = serve(
+                    self._handle_connection, host, self.port,
+                    ping_interval=None, ping_timeout=None, max_size=2 * 1024 * 1024,
+                    compression=None, open_timeout=8, close_timeout=2, **extra,
+                )
+                self.bind_host = host
+                break
+            except OSError as exc:
+                last_exc = exc
+                self._ws_server = None
+        if self._ws_server is None:
+            raise last_exc or OSError("Could not bind server socket")
         self.port = int(self._ws_server.socket.getsockname()[1])
         if not self.args.advertise_port:
             self.advertise_port = self.port
@@ -128,9 +161,14 @@ class GameServer:
         self._loop_thread = threading.Thread(target=self._game_loop, daemon=True, name="game-loop")
         self._loop_thread.start()
         if self.args.discovery:
+            lan_host = get_lan_ip()
+            if self.bind_host == "::" and self.listen_family in ("auto", "ipv6"):
+                v6 = get_ipv6_addresses()
+                if v6:
+                    lan_host = v6[0]
             self._discovery = DiscoveryResponder(
                 self.game_id, self.pin, self.advertise_port,
-                {"host": self.advertise_host, "mode": self.args.mode,
+                {"host": lan_host, "mode": self.args.mode,
                  "level": self.args.level, "name": self.args.label})
             self._discovery.start()
         return self.ready_info()
@@ -139,6 +177,9 @@ class GameServer:
         return {
             "port": self.advertise_port,
             "listen_port": self.port,
+            "local_host": "::1" if (self.listen_family == "ipv6" and self.bind_host != "0.0.0.0") else "127.0.0.1",
+            "bind_host": self.bind_host,
+            "listen_family": self.listen_family,
             "pin": self.pin,
             "game_id": self.game_id,
             "host": self.advertise_host,
@@ -416,11 +457,11 @@ def main(argv=None):
     args = parse_args(argv)
     server = GameServer(args)
     info = server.start()
-    if args.host in ("0.0.0.0", "::", ""):
+    if server.bind_host in ("0.0.0.0", "::", ""):
         print("", flush=True)
     print("NEXUS STRIKE server online", flush=True)
-    print(f"  Listening : {args.host}:{info['listen_port']}", flush=True)
-    print(f"  Invite to : {info['host']}:{info['port']}   PIN {info['pin']}   Game {info['game_id']}", flush=True)
+    print(f"  Listening : {format_hostport(server.bind_host, info['listen_port'])} ({info.get('listen_family', 'auto')})", flush=True)
+    print(f"  Invite to : {format_hostport(info['host'], info['port'])}   PIN {info['pin']}   Game {info['game_id']}", flush=True)
     print(f"  Mode      : {info['mode']} on {info['level']} (max {info['max_players']} humans, {args.bots} bots)", flush=True)
     print("SERVER_READY " + json.dumps(info, separators=(",", ":")), flush=True)
 

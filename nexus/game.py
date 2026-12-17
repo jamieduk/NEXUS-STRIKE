@@ -20,7 +20,7 @@ from .config import (ACTION_LABELS, APP_TITLE, DEFAULT_BINDINGS, DIFFICULTIES, D
 from .entities import EYE_HEIGHT, PlayerInput, WEAPONS
 from .input import InputManager
 from .match import MatchMixin
-from .netcode import get_lan_ip
+from .netcode import clean_host, get_lan_ip, ipv6_select_options
 from .online import OnlineMixin
 from .renderer import Renderer
 from .skins import canonical_character, refresh_skins
@@ -228,7 +228,7 @@ class Game(MatchMixin, OnlineMixin):
                 self.ui.reset_screen("join", None)
                 self.ui.set_field("join_invite", args.join)
                 self.ui.set_field("join_name", self.settings.get("player_name", "Striker"))
-                self.ui.set_field("join_port", "8765")
+                self.ui.set_field("join_port", str(self.settings.get("online_host_port", 8765)))
                 self._set_screen("join", "join", "join_connect")
                 self.join_game()
             return
@@ -335,13 +335,16 @@ class Game(MatchMixin, OnlineMixin):
         if screen in ("play_setup", "host_setup", "settings"):
             if self.ui.active_field != "player_name":
                 self.ui.set_field("player_name", s.get("player_name", "Striker"))
-        if screen == "host_setup":
+        if screen in ("host_setup", "settings"):
             if self.ui.active_field != "public_host":
                 self.ui.set_field("public_host", s.get("public_host", ""))
+        if screen in ("host_setup", "settings"):
+            if self.ui.active_field != "online_port":
+                self.ui.set_field("online_port", str(s.get("online_host_port", 8765)))
         if screen == "join":
             self.ui.set_field("join_invite", "")
             self.ui.set_field("join_host", "")
-            self.ui.set_field("join_port", "8765")
+            self.ui.set_field("join_port", str(s.get("online_host_port", 8765)))
             self.ui.set_field("join_pin", "")
             self.ui.set_field("join_name", s.get("player_name", "Striker"))
 
@@ -457,8 +460,8 @@ class Game(MatchMixin, OnlineMixin):
         elif name == "auto_tune":
             self.apply_auto_tune()
         elif name == "set_tab":
-            self.settings_tab = max(0, min(4, int(action[1])))
-            if self.settings_tab == 3:
+            self.settings_tab = max(0, min(5, int(action[1])))
+            if self.settings_tab in (3, 5):
                 self._prepare_fields("settings")
             elif self.settings_tab == 4:
                 refresh_skins()
@@ -603,6 +606,24 @@ class Game(MatchMixin, OnlineMixin):
         elif wid in ("join_invite", "join_host", "join_port", "join_pin"):
             if self.screen == "join" and not self.connecting and not self.discovery_active():
                 self.join_game()
+        elif wid == "public_host":
+            val = clean_host(self.ui.get_field("public_host"))[:80]
+            self.settings["public_host"] = val
+            self.ui.set_field("public_host", val)
+            self._save_settings()
+            self._ui_dirty = True
+        elif wid == "online_port":
+            raw = self.ui.get_field("online_port").strip()
+            try:
+                port = int(raw)
+                if not (1 <= port <= 65535):
+                    raise ValueError
+            except ValueError:
+                port = int(self.settings.get("online_host_port", 8765))
+            self.settings["online_host_port"] = port
+            self.ui.set_field("online_port", str(port))
+            self._save_settings()
+            self._ui_dirty = True
         elif wid == "chat_lobby":
             text = self.ui.get_field(wid)
             self.send_chat_text(text, "lobby")
@@ -731,6 +752,16 @@ class Game(MatchMixin, OnlineMixin):
             s["auto_balance_time"] = max(3, min(60, int(round(float(s.get("auto_balance_time", 10)) + delta))))
         elif key == "ctf_target":
             s["ctf_target"] = max(1, min(20, int(s.get("ctf_target", 3)) + delta))
+        elif key == "online_family":
+            seq = ["auto", "ipv4", "ipv6"]
+            cur = str(s.get("online_family", "auto") or "auto")
+            idx = seq.index(cur) if cur in seq else 0
+            s["online_family"] = seq[(idx + delta) % len(seq)]
+        elif key == "online_ipv6":
+            opts = ipv6_select_options()
+            cur = str(s.get("online_ipv6", "auto") or "auto")
+            idx = opts.index(cur) if cur in opts else 0
+            s["online_ipv6"] = opts[(idx + delta) % len(opts)]
         elif key in ("sensitivity", "controller_sensitivity"):
             s[key] = round(max(0.2, min(3.0, float(s.get(key, 1.0)) + delta * 0.1)), 2)
         elif key in ("master_volume", "sfx_volume", "music_volume", "voice_volume"):

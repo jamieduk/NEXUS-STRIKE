@@ -14,9 +14,10 @@ from .config import (DIFFICULTIES, GRAPHICS_PRESETS, LEVEL_IDS, MODE_IDS, PRESET
                      PVP_TEAM_MODES, apply_graphics_preset, choose_auto_preset,
                      mark_custom_graphics, save_settings, token_label)
 from .entities import PlayerInput
-from .netcode import (NetClient, bind_free_port, decode_invite, discover_by_pin,
-                      encode_invite, get_lan_ip, invite_link as make_invite_link,
-                      make_game_id, make_pin)
+from .netcode import (NetClient, bind_free_port, clean_host, decode_invite, discover_by_pin,
+                      encode_invite, format_hostport, get_lan_ip,
+                      invite_link as make_invite_link, make_game_id, make_pin,
+                      parse_host_port, resolve_advertise_host)
 from .session import GameSession
 from .ui_core import COL
 from .voice import VoiceChat
@@ -195,7 +196,15 @@ class OnlineMixin:
             name_field = self.ui.get_field("player_name").strip()
             if name_field:
                 s["player_name"] = name_field[:18]
-            s["public_host"] = self.ui.get_field("public_host").strip()[:80]
+            s["public_host"] = clean_host(self.ui.get_field("public_host"))[:80]
+            raw_port = self.ui.get_field("online_port").strip()
+            if raw_port:
+                try:
+                    parsed_port = int(raw_port)
+                    if 1 <= parsed_port <= 65535:
+                        s["online_host_port"] = parsed_port
+                except ValueError:
+                    pass
         s["player_name"] = (s.get("player_name") or "Striker").strip()[:18] or "Striker"
         self._save_settings()
         self._disconnect_silent()
@@ -209,8 +218,12 @@ class OnlineMixin:
         self.connect_name = s["player_name"]
         self.connect_pin = pin
         self.connect_game_id = gid
+        host_port = int(s.get("online_host_port", 8765))
+        family = str(s.get("online_family", "auto") or "auto")
+        advertise_host = resolve_advertise_host(s)
         cmd = [sys.executable, str(ROOT / "server.py"),
-               "--port", "0", "--mode", s.get("mode", "deathmatch"),
+               "--port", str(host_port), "--listen-family", family,
+               "--mode", s.get("mode", "deathmatch"),
                "--level", s.get("level", "neon"),
                "--difficulty", s.get("difficulty", "normal"),
                "--duration", str(int(s.get("duration", 5))),
@@ -224,8 +237,8 @@ class OnlineMixin:
                "--discovery"]
         cmd.append("--timed" if s.get("timed", True) else "--no-timed")
         cmd.append("--auto-balance" if s.get("auto_balance", True) else "--no-auto-balance")
-        if s.get("public_host"):
-            cmd += ["--public-host", s["public_host"]]
+        if advertise_host:
+            cmd += ["--public-host", advertise_host]
         try:
             proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                     text=True, bufsize=1, cwd=str(ROOT))
@@ -284,7 +297,7 @@ class OnlineMixin:
         self._save_settings()
         invite_text = self.ui.get_field("join_invite").strip()
         host = self.ui.get_field("join_host").strip()
-        port_txt = self.ui.get_field("join_port").strip() or "8765"
+        port_txt = self.ui.get_field("join_port").strip() or str(s.get("online_host_port", 8765))
         pin = self.ui.get_field("join_pin").strip().upper()
         game_id = ""
         self.net_error = ""
@@ -294,7 +307,7 @@ class OnlineMixin:
                 self.net_error = "That invite link or code is not valid. Check that you copied all of it."
                 self._ui_dirty = True
                 return
-            host = info["host"]
+            host = clean_host(info["host"])
             port = int(info["port"])
             pin = info["pin"].upper()
             game_id = info.get("game_id", "")
@@ -313,6 +326,20 @@ class OnlineMixin:
             self.net_error = "Port must be a number between 1 and 65535."
             self._ui_dirty = True
             return
+        if host:
+            try:
+                parsed_host, parsed_port = parse_host_port(host, port)
+                if not (1 <= parsed_port <= 65535):
+                    raise ValueError
+            except ValueError:
+                self.net_error = "Invalid host or port. Use host, domain, IPv6 in [brackets], optionally :port."
+                self._ui_dirty = True
+                return
+            if parsed_host:
+                host = clean_host(parsed_host)
+                port = parsed_port
+                self.ui.set_field("join_host", host)
+                self.ui.set_field("join_port", str(port))
         if not host:
             if not pin:
                 self.net_error = "Enter an invite link/code, a host address with PIN, or just a PIN to search your LAN."
@@ -483,7 +510,8 @@ class OnlineMixin:
                         self.connect_ctx = "host"
                         self.net_message = "Connecting to local server..."
                         self.net_error = ""
-                        client.connect_async("127.0.0.1", int(payload["listen_port"]), name,
+                        local_host = payload.get("local_host") or "127.0.0.1"
+                        client.connect_async(local_host, int(payload["listen_port"]), name,
                                              self.connect_pin, self.connect_game_id,
                                              self.settings.get("character", "Default"))
                 elif tag == "log":
@@ -700,6 +728,7 @@ class OnlineMixin:
                 return True
             info = decode_invite(rest[0])
             if info is not None:
+                info["host"] = clean_host(info["host"])
                 self.close_console()
                 self.ui.set_field("join_host", info["host"])
                 self.ui.set_field("join_port", str(info["port"]))
@@ -709,15 +738,14 @@ class OnlineMixin:
                 return False
             target = rest[0]
             pin = rest[1].upper() if len(rest) > 1 else ""
-            host, port = target, 8765
-            if ":" in target:
-                h, p = target.rsplit(":", 1)
-                try:
-                    port = int(p)
-                    host = h
-                except ValueError:
-                    self.console_out("error: invalid port. Use host:port (e.g. 192.168.1.20:8765)")
-                    return True
+            try:
+                host, port = parse_host_port(target, int(s.get("online_host_port", 8765)))
+                if not (1 <= port <= 65535):
+                    raise ValueError
+            except ValueError:
+                self.console_out("error: invalid host/port. Use host:port or [ipv6]:port (e.g. 192.168.1.20:8765)")
+                return True
+            host = clean_host(host)
             if not pin:
                 self.console_out("error: PIN required. Usage: connect <host[:port]> <PIN>")
                 return True
@@ -736,10 +764,11 @@ class OnlineMixin:
                 self.console_out("error: invalid invite link or code")
                 return True
             self.close_console()
-            self.ui.set_field("join_host", info["host"])
+            host = clean_host(info["host"])
+            self.ui.set_field("join_host", host)
             self.ui.set_field("join_port", str(info["port"]))
             self.ui.set_field("join_pin", info["pin"])
-            self.start_net_client(info["host"], int(info["port"]), s.get("player_name", "Striker"),
+            self.start_net_client(host, int(info["port"]), s.get("player_name", "Striker"),
                                   info["pin"], info.get("game_id", ""), "join")
             return False
         if cmd == "host":
@@ -852,14 +881,14 @@ class OnlineMixin:
             return False
         if cmd == "pin":
             if self.invite_link:
-                self.console_out(f"PIN {self.invite_pin}  ·  {self.invite_host}:{self.invite_port}  ·  {self.invite_link}")
+                self.console_out(f"PIN {self.invite_pin}  ·  {format_hostport(self.invite_host, self.invite_port)}  ·  {self.invite_link}")
                 self.console_out(f"Invite code: {self.invite_code}")
             else:
                 self.console_out("error: not hosting an online game")
             return True
         if cmd == "status":
             if self.online:
-                self.console_out(f"ok: connected to {self.invite_host}:{self.invite_port}  game {self.invite_game_id}  ping {self.net.ping_ms}ms")
+                self.console_out(f"ok: connected to {format_hostport(self.invite_host, self.invite_port)}  game {self.invite_game_id}  ping {self.net.ping_ms}ms")
             else:
                 self.console_out("status: offline / local")
             return True

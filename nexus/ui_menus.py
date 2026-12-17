@@ -5,6 +5,7 @@ import pygame
 
 from .config import (ABOUT_AUTHOR, ABOUT_TEXT, ABOUT_YEAR, APP_TITLE, APP_VERSION,
                      DIFFICULTIES, FFA_MODES, LEVELS, MODES, score_target, token_label)
+from .netcode import format_hostport
 from .ui_core import COL, UI_H, UI_W, _fmt_time, _rgba
 
 TEAM_UI = {0: COL["blue"], 1: COL["red"]}
@@ -100,10 +101,14 @@ class MenusMixin:
             self.choice_row(surf, x, y, w, "set_max_players", "Max Online Players",
                             str(int(s.get("max_players", 8))), "max_players")
             y += 44
-            self.field_widget(surf, "public_host", (x, y + 22, w, 38),
-                              "blank = auto LAN IP (optional domain for internet invites)",
+            port_w = 156
+            host_w = w - port_w - 14
+            self.field_widget(surf, "public_host", (x, y + 22, host_w, 38),
+                              "blank = auto IPv6/LAN IP (optional domain for internet)",
                               max_len=80, label="PUBLIC HOST / DOMAIN (OPTIONAL)", size=15)
-            self.button(surf, "setup_start", (x, left.bottom - 72, w, 50), "HOST GAME", ("host_game",),
+            self.field_widget(surf, "online_port", (x + host_w + 14, y + 22, port_w, 38),
+                              "8765", max_len=5, label="HOST PORT (TCP)", size=16, mono=True)
+            self.button(surf, "setup_start", (x, left.bottom - 70, w, 50), "HOST GAME", ("host_game",),
                         accent=COL["accent2"])
         else:
             lp = int(s.get("local_players", 1))
@@ -195,22 +200,23 @@ class MenusMixin:
             self.text(surf, line, (left.x + 52, fy), 14, COL["muted"])
             fy += 26
         self.text(surf, "DIRECT CONNECT", (right.x + 30, right.y + 28), 24, COL["text"], True)
-        self.para(surf, f"Use the console (press {self.console_key_label(app)}) to jump straight into a game from anywhere:",
-                  right.x + 30, right.y + 74, card_w - 60, 15, COL["muted"])
+        self.para(surf, f"Configure IPv6, host port and public domain in Settings → Online. Use the console (press {self.console_key_label(app)}) to jump straight into a game:",
+                  right.x + 30, right.y + 74, card_w - 60, 14, COL["muted"])
         self.panel(surf, (right.x + 30, right.y + 114, card_w - 60, 112), fill=(8, 14, 27), alpha=240,
                    accent=COL["accent2"])
         self.text(surf, "connect <host[:port]> <PIN>", (right.x + 48, right.y + 132), 18, COL["accent"], True, mono=True)
         self.text(surf, "join <invite-link-or-code>", (right.x + 48, right.y + 164), 18, COL["accent"], True, mono=True)
         self.text(surf, "host  /  start  /  chat <message>", (right.x + 48, right.y + 196), 15, COL["muted"], mono=True)
         self.text(surf, "YOUR LAN ADDRESS", (right.x + 30, right.y + 254), 12, COL["accent"], True)
-        self.text(surf, getattr(app, "lan_ip", "127.0.0.1"), (right.x + 30, right.y + 276), 22,
-                  COL["text"], True, mono=True)
-        self.text(surf, "Players on the same network can reach a game hosted here at this address.",
-                  (right.x + 30, right.y + 310), 13, COL["dim"])
+        host_port = int(app.settings.get("online_host_port", 8765))
+        self.text(surf, format_hostport(getattr(app, "lan_ip", "127.0.0.1"), host_port),
+                  (right.x + 30, right.y + 276), 22, COL["text"], True, mono=True)
+        self.para(surf, "Players on your network use this LAN address; internet players use your public IP/domain and forwarded TCP port.",
+                  right.x + 30, right.y + 310, card_w - 60, 13, COL["dim"])
         if getattr(app, "net_message", ""):
-            self.text(surf, app.net_message[:80], (right.x + 30, right.y + 350), 15, COL["accent3"], True)
+            self.text(surf, app.net_message[:80], (right.x + 30, right.y + 362), 15, COL["accent3"], True)
         if getattr(app, "net_error", ""):
-            self.para(surf, app.net_error, right.x + 30, right.y + 376, card_w - 60, 14, COL["bad"])
+            self.para(surf, app.net_error, right.x + 30, right.y + 388, card_w - 60, 14, COL["bad"])
         self.button(surf, "mp_back", (70, 624, 220, 48), "BACK", ("back",), small=True)
         self.footer_hint(surf, "↑↓  Navigate    ENTER  Select    ESC  Back")
 
@@ -229,10 +235,11 @@ class MenusMixin:
                           "nexus-strike://join/NX1...   or   NX1...", max_len=400,
                           label="INVITE LINK OR CODE (OPTIONAL)", size=15, mono=True)
         y += 82
-        self.field_widget(surf, "join_host", (x, y + 22, w - 190, 42), "192.168.1.20 or play.example.com",
-                          max_len=120, label="HOST / IP / DOMAIN", size=16)
-        self.field_widget(surf, "join_port", (x + w - 174, y + 22, 174, 42), "8765", max_len=5,
-                          label="PORT", size=16, mono=True)
+        self.field_widget(surf, "join_host", (x, y + 22, w - 190, 42), "IP, 2001:db8::1, [IPv6]:port or play.example.com",
+                          max_len=120, label="HOST / IP / DOMAIN / IPV6", size=16)
+        self.field_widget(surf, "join_port", (x + w - 174, y + 22, 174, 42),
+                          str(int(app.settings.get("online_host_port", 8765))), max_len=5,
+                          label="PORT (TCP)", size=16, mono=True)
         y += 82
         self.field_widget(surf, "join_pin", (x, y + 22, 260, 42), "ABC123", max_len=8,
                           label="PIN CODE", size=18, mono=True)

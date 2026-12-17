@@ -6,6 +6,8 @@ import time
 import pygame
 
 from .config import (ACTION_LABELS, DIFFICULTIES, LEVELS, MODES, token_label)
+from .netcode import (format_hostport, get_ipv6_addresses, get_lan_ip,
+                      ipv6_select_label, resolve_advertise_host)
 from .skins import get_skin, list_skins, refresh_skins
 from .ui_core import COL, UI_H, UI_W, _rgba
 
@@ -42,7 +44,7 @@ class SettingsMixin:
                 rest = rest[cut:]
             for j, part in enumerate(parts):
                 self.text(surf, part, (link_x, ly + 46 + j * 15), link_font_size, COL["text"], False, mono=True)
-            host_line = f"{getattr(app, 'invite_host', '')}:{getattr(app, 'invite_port', '')}  ·  Game {getattr(app, 'invite_game_id', '')}"
+            host_line = f"{format_hostport(getattr(app, 'invite_host', ''), getattr(app, 'invite_port', 0))}  ·  Game {getattr(app, 'invite_game_id', '')}"
             self.text(surf, host_line, (link_x, ly + 88), 12, COL["dim"], False, mono=True)
             self.button(surf, "lobby_copy", (link_x, ly + 104, 106, 26), "COPY LINK", ("copy_invite",), small=True)
             if time.time() < getattr(app, "copy_notice_until", 0.0):
@@ -141,11 +143,11 @@ class SettingsMixin:
     # ------------------------------------------------------------- settings
     def _draw_settings(self, surf, app):
         tab = int(getattr(app, "settings_tab", 0))
-        if tab not in (0, 1, 2, 3, 4):
+        if tab not in (0, 1, 2, 3, 4, 5):
             tab = 0
-        self.header(surf, "SETTINGS", "Graphics · Audio · Controls · Gameplay · Character")
+        self.header(surf, "SETTINGS", "Graphics · Audio · Controls · Gameplay · Character · Online")
         self.tab_bar(surf, 48, 101, UI_W - 96,
-                    ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY", "CHARACTER"], tab)
+                    ["GRAPHICS", "AUDIO", "CONTROLS", "GAMEPLAY", "CHARACTER", "ONLINE"], tab)
         panel = pygame.Rect(48, 156, UI_W - 96, 510)
         self.panel(surf, panel, alpha=228, accent=COL["accent"])
         x, w = panel.x + 28, panel.w - 56
@@ -158,8 +160,10 @@ class SettingsMixin:
             self._settings_controls(surf, app, x, y, w)
         elif tab == 3:
             self._settings_gameplay(surf, app, x, y, w)
-        else:
+        elif tab == 4:
             self._draw_settings_character(surf, app, x, y, w)
+        else:
+            self._settings_online(surf, app, x, y, w)
         self.button(surf, "settings_back", (48, 676, 200, 38), "BACK", ("back",), small=True)
         self.footer_hint(surf, "", "↑↓  Navigate   ←→  Change   ENTER  Select   ESC  Back")
 
@@ -350,6 +354,71 @@ class SettingsMixin:
         yy += 44
         self.para(surf, "Auto balance rebalances players and bots in Blue vs Red modes (Deathmatch, Capture the Flag, Domination) every set interval. Switch sides in-game with the Switch Side binding (default M / L3). Applies to local matches immediately. Local split-screen needs a controller for Player 2.",
                   rx, yy, col_w, 12, COL["muted"])
+
+    # ------------------------------------------------------------ online
+    def _settings_online(self, surf, app, x, y, w):
+        s = app.settings
+        col_w = (w - 40) // 2
+        family_labels = {
+            "auto": "Auto (dual-stack)",
+            "ipv4": "IPv4 only",
+            "ipv6": "IPv6 only",
+        }
+        family = str(s.get("online_family", "auto") or "auto")
+        if family not in family_labels:
+            family = "auto"
+        self.text(surf, "NETWORK PROTOCOL & IPV6", (x, y), 12, COL["accent"], True)
+        yy = y + 22
+        self.choice_row(surf, x, yy, col_w, "on_family", "Network Protocol",
+                        family_labels[family], "online_family")
+        yy += 46
+        ipv6_sel = str(s.get("online_ipv6", "auto") or "auto")
+        self.choice_row(surf, x, yy, col_w, "on_ipv6", "Advertise IPv6 Address",
+                        ipv6_select_label(ipv6_sel), "online_ipv6", value_size=11)
+        yy += 48
+        addresses = get_ipv6_addresses()
+        self.text(surf, "DETECTED IPV6 ADDRESSES", (x, yy), 11, COL["accent2"], True)
+        yy += 18
+        if addresses:
+            active_v6 = ipv6_sel if ipv6_sel.lower() not in ("auto", "off", "") else (
+                addresses[0] if ipv6_sel.lower() in ("auto", "") else "")
+            for addr in addresses[:4]:
+                chosen = (addr == active_v6)
+                self.text(surf, ("● " if chosen else "○ ") + addr, (x + 4, yy), 11,
+                          COL["good"] if chosen else COL["muted"], chosen, mono=True)
+                yy += 16
+            if len(addresses) > 4:
+                self.text(surf, f"+{len(addresses) - 4} more address(es) detected", (x + 4, yy), 10, COL["dim"])
+                yy += 16
+        else:
+            self.text(surf, "No usable global/ULA IPv6 address detected on this machine.", (x + 4, yy), 11, COL["dim"])
+            yy += 18
+        port = int(s.get("online_host_port", 8765))
+        adv = resolve_advertise_host(s)
+        self.panel(surf, (x, yy + 8, col_w, 72), fill=(8, 14, 27), alpha=235, radius=10)
+        self.text(surf, "INVITE ADDRESS / KNOW THE PORT", (x + 14, yy + 18), 11, COL["accent"], True)
+        self.text(surf, format_hostport(adv or get_lan_ip(), port), (x + 14, yy + 37), 19,
+                  COL["accent3"], True, mono=True)
+        self.text(surf, f"Host listens on TCP {port}  ·  LAN PIN discovery uses UDP 37020",
+                  (x + 14, yy + 60), 11, COL["muted"])
+        yy += 92
+        self.para(surf, "Players join with Host / IP / Domain + this Port + the lobby PIN, or paste the invite link/QR. LAN players can type just the PIN. IPv6 addresses are stored and shown in [brackets].",
+                  x, yy, col_w, 12, COL["muted"])
+        rx = x + col_w + 40
+        yy = y + 22
+        self.text(surf, "PORT, DOMAIN & CLOUDFLARE", (rx, y), 12, COL["accent"], True)
+        self.field_widget(surf, "online_port", (rx, yy + 22, 220, 40), "8765", max_len=5,
+                          label="HOST PORT (TCP)", size=16, mono=True)
+        self.field_widget(surf, "public_host", (rx, yy + 96, col_w, 40),
+                          "play.example.com or blank = auto", max_len=80,
+                          label="PUBLIC DOMAIN / HOST (OPTIONAL)", size=15)
+        yy += 156
+        self.para(surf, "Domain: create a DNS-only (grey cloud) A and/or AAAA record for your game hostname, point it at this machine's public IPv4/IPv6, forward TCP " + str(port) + " (and choose this protocol above) to the host. Then enter the domain here and press Host Game; invites will advertise the domain instead of an IP.",
+                  rx, yy, col_w, 12, COL["muted"])
+        yy += 80
+        self.para(surf, "Cloudflare: keep the orange proxy OFF for the game hostname — the game uses plain WebSocket TCP on port " + str(port) + ", which Cloudflare's HTTP proxy does not carry. Enable the grey-cloud DNS record only. UDP 37020 is LAN-only. For ISPs blocking inbound ports, use a VPN mesh such as Tailscale.",
+                  rx, yy, col_w, 12, COL["dim"])
+        self.text(surf, "Local LAN IPv4: " + get_lan_ip(), (rx, 606), 11, COL["dim"], mono=True)
 
     # ------------------------------------------------------- character skins
     def _char_icon(self, path, size):

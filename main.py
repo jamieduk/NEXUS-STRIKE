@@ -42,7 +42,7 @@ def main(argv=None):
         from nexus.game import Game
     except Exception as exc:
         print("Failed to import game modules:", exc, file=sys.stderr)
-        print("Run ./run.sh (it creates a venv and installs requirements) or see README.md.", file=sys.stderr)
+        print("Run ./start.sh (it creates a venv and installs requirements) or see README.md.", file=sys.stderr)
         return 1
     try:
         game = Game(args)
