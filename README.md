@@ -2,10 +2,13 @@
 
 https://github.com/jamieduk/NEXUS-STRIKE
 
-
 A full-screen 3D arena shooter built with **Python + ModernGL**, designed to run well on desktop GPUs **and** the Raspberry Pi 5's onboard Broadcom V3D GPU (OpenGL 3.1 / GLSL 140).
 
 Made by **(c) J~Net 2026**.
+
+<img width="1680" height="1050" alt="Screenshot From 2026-12-17 12-59-12" src="https://github.com/user-attachments/assets/2dbf5b56-a036-48fe-8620-7456aea49b1d" />
+
+<img width="1680" height="1050" alt="Screenshot From 2026-12-17 13-00-27" src="https://github.com/user-attachments/assets/4e5dc680-e5d9-4094-815b-4a8f0c95b9ec" />
 
 ## Quick start
 
