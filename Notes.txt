@@ -18,6 +18,11 @@ sudo ./allow-ports.sh
 
 Port to allow for multi player game modes (hosting) 8765
 
+Online game server to try
+nexusstrike.jnetai.com
+
+Quick connect example (via console command box opened with ` button)
+connect url / pin / domain 
 
 - Settings → Online tab: network protocol (Auto dual-stack / IPv4 / IPv6), detected IPv6 address selector, host TCP port (default 8765), and public domain field.
 - Host/Join/Console/Invite now support IPv6 literals ([2001:db8::1]:8765), domains, and display the port clearly.
