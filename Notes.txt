@@ -4,9 +4,13 @@ nexus Strike Python By J~Net 2026
 https://github.com/jamieduk/NEXUS-STRIKE
 
 
+chmod *.sh 
+
 
 ./setup.sh
 
+
+sudo ./allow-ports.sh
 
 
 ./start.sh
